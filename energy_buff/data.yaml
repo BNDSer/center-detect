@@ -1,0 +1,13 @@
+train: /media/zichen/E/center-detect/energy_buff/train/images
+val: /media/zichen/E/center-detect/energy_buff/valid/images
+test: /media/zichen/E/center-detect/energy_buff/test/images
+
+nc: 1
+names: ['active']
+
+roboflow:
+  workspace: zichen-feng-ucc3b
+  project: energy_buff-x0pxa
+  version: 1
+  license: CC BY 4.0
+  url: https://universe.roboflow.com/zichen-feng-ucc3b/energy_buff-x0pxa/dataset/1

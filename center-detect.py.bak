@@ -1,0 +1,133 @@
+import cv2
+import os
+import numpy as np
+
+output_dir = "./result"
+os.makedirs(output_dir, exist_ok=True)
+
+def detect_target_center(image_path):
+    """
+    检测靶标图案的圆心坐标
+    
+    参数:
+        image_path: 输入图像路径
+    
+    返回:
+        center: 检测到的圆心坐标 (x, y)
+        result_img: 带有标注的结果图像
+    """
+    # 1. 读取图像
+    img = cv2.imread(image_path)
+    if img is None:
+        print("错误：无法读取图像，请检查文件路径")
+        return None, None
+    
+    img_original = img.copy()
+    img_gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
+    height, width = img_gray.shape
+    
+    # 2. 图像预处理 - 增强对比度和减少噪声[6,8](@ref)
+    # 使用直方图均衡化增强对比度
+    img_eq = cv2.equalizeHist(img_gray)
+    
+    # 高斯模糊减少噪声[6,8](@ref)
+    img_blur = cv2.GaussianBlur(img_eq, (5, 5), 0)
+    
+    # 3. 霍夫圆检测 - 主要检测方法[6,7,8](@ref)
+    # 根据图像尺寸设置合理的半径范围（假设圆占图像的大部分）
+    min_radius = int(min(height, width) * 0.2)  # 最小半径为图像短边的20%
+    max_radius = int(min(height, width) * 0.45)  # 最大半径为图像短边的45%
+    
+    print(f"图像尺寸: {width}x{height}")
+    print(f"检测半径范围: {min_radius} - {max_radius}")
+    
+    # 霍夫圆检测参数调优[6](@ref)
+    circles = cv2.HoughCircles(
+        img_blur, 
+        cv2.HOUGH_GRADIENT, 
+        dp=1,                    # 累加器分辨率与图像相同
+        minDist=int(min(height, width) * 0.3),  # 圆之间的最小距离
+        param1=50,               # Canny边缘检测的高阈值
+        param2=30,               # 累加器阈值（值越大检测越严格）
+        minRadius=min_radius,
+        maxRadius=max_radius
+    )
+    
+    # 4. 圆心检测结果处理
+    detected_centers = []
+    detected_radii = []
+    
+    # 处理霍夫圆检测结果
+    if circles is not None:
+        circles = np.uint16(np.around(circles))
+        for i in circles[0, :]:
+            center = (i[0], i[1])
+            radius = i[2]
+            detected_centers.append(center)
+            detected_radii.append(radius)
+            print(f"检测到圆: 圆心{center}, 半径: {radius}")
+    
+    # 5. 确定最终圆心
+    final_center = None
+    final_radius = 0
+    
+    if detected_centers:
+        # 选择半径最大的圆（通常是最外层的同心圆）
+        max_radius_idx = np.argmax(detected_radii)
+        final_center = detected_centers[max_radius_idx]
+        final_radius = detected_radii[max_radius_idx]
+    else:
+        # 如果都没有检测到，使用图像中心作为默认值
+        final_center = (width // 2, height // 2)
+        print("警告：未检测到明显的圆环，使用图像中心作为圆心")
+    
+    # 6. 可视化结果[7,8](@ref)
+    result_img = img_original.copy()
+    
+    # 绘制检测到的圆（绿色）
+    if circles is not None:
+        for i in circles[0, :]:
+            # 只绘制外圆
+            cv2.circle(result_img, (i[0], i[1]), i[2], (0, 255, 0), 2)
+    
+    # 绘制最终确定的圆心（用醒目的蓝色大点）[7](@ref)
+    cv2.circle(result_img, final_center, 4, (255, 0, 0), -1)  # 实心蓝点
+    # cv2.circle(result_img, final_center, 12, (255, 0, 0), 3)  # 蓝色外圈
+    
+    # 添加坐标文本
+    text = f"Center: ({final_center[0]}, {final_center[1]})"
+    cv2.putText(result_img, text, (final_center[0] + 15, final_center[1] - 15), 
+                cv2.FONT_HERSHEY_SIMPLEX, 0.6, (255, 0, 0), 2)
+    
+    
+    
+    return final_center, result_img
+
+def main():
+    # 图像路径 - 请修改为您的实际图像路径
+    image_path = "./crop/cropped_1.jpg"  # 替换为您的图像路径
+    
+    # 检测圆心
+    center, result_img = detect_target_center(image_path)
+    counter = 1
+    
+    if center is not None:
+        print(f"\n最终检测到的圆心坐标: ({center[0]}, {center[1]})")
+        
+        # 显示结果
+        cv2.imshow('Target Circle Detection', result_img)
+        cv2.waitKey(0)
+        cv2.destroyAllWindows()
+        
+        # 保存结果图像
+        filename = f"circle_detection_{counter}.jpg"
+        save_path = os.path.join(output_dir, filename)
+
+        cv2.imwrite(save_path, result_img)
+        print("结果已保存为 './result/circle_detection_result.jpg'")
+        counter += 1
+    else:
+        print("检测失败")
+
+if __name__ == "__main__":
+    main()
